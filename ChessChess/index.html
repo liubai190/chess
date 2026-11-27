@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>串串香 · 暗棋连吃</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="css/style.css">
+<script>/* 沉浸 / 墨水屏刷新后接着用：提前打 class，免得先闪一帧页头与面板。
+   墨水屏是自用开关（绝大多数人不会在墨水屏上下棋），入口只有地址栏 ?ink=1/?ink=0，
+   而且一开就强制进沉浸 —— 既然是墨水屏，本来就是只看棋盘。 */
+try {
+  var im = location.search.match(/[?&]ink=([01])(?=[&#]|$)/);
+  if (im) localStorage.setItem('graywood.ink', im[1]);
+  var inkMode = localStorage.getItem('graywood.ink') === '1';
+  if (inkMode) document.documentElement.className += ' ink immersive';
+  else if (localStorage.getItem('graywood.ccx.imm') === '1')
+    document.documentElement.className += ' immersive';
+} catch (e) {}
+</script>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="head">
+    <span class="topnav">
+      <a href="../">← 象棋</a>
+      <a href="https://liubai190.github.io/">灰木</a>
+    </span>
+    <h1>串串香</h1>
+    <p class="sub">暗棋 · 9×5 交点 · 象棋走法 · 翻开的子能串着连吃</p>
+  </header>
+
+  <div class="game">
+    <div class="board-box" id="boardBox">
+      <canvas id="board"></canvas>
+    </div>
+
+    <div class="panel">
+      <div class="status" id="status">翻一枚棋子开局</div>
+
+      <div class="sides" id="sides"></div>
+      <div class="meta" id="meta">尚未落子</div>
+
+      <div class="row">
+        <div class="field">
+          <div class="label">对局</div>
+          <div class="seg" id="modes">
+            <button type="button" data-mode="pve" class="on">人机</button>
+            <button type="button" data-mode="pvp">双人</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="label">难度</div>
+          <div class="seg" id="levels">
+            <button type="button" data-level="1" title="见子就吃、不算后果；翻棋和走法都随意">简单</button>
+            <button type="button" data-level="2" class="on" title="吃子前算一步反吃；翻棋会挑旁边有自己人的位置">中等</button>
+            <button type="button" data-level="3" title="被反吃的账算得更细，几乎不随机">困难</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="label">电脑间隔（秒）</div>
+          <div class="seg narrow" id="delays">
+            <button type="button" data-delay="0.8" class="on">0.8</button>
+            <button type="button" data-delay="1.5">1.5</button>
+            <button type="button" data-delay="2.5">2.5</button>
+            <button type="button" data-delay="4">4</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="label">操作</div>
+          <div class="btns">
+            <button type="button" id="undo">悔棋</button>
+            <button type="button" id="restart">重新开始</button>
+            <button type="button" id="rotate" title="把棋盘顺时针转 90 度，点四次转回原位">旋转</button>
+            <button type="button" id="immersive" title="只留棋盘，Esc 或左上角按钮退出">沉浸</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="label">选项</div>
+          <div class="toggles">
+            <label class="toggle"><input type="checkbox" id="sound" checked> 音效</label>
+            <label class="toggle"><input type="checkbox" id="hint" checked> 走法提示</label>
+            <button type="button" class="link" id="rules">规则</button>
+            <button type="button" class="link" id="ink" title="白底黑线的墨水屏模式（地址栏 ?ink=1 打开，?ink=0 关闭）">墨水屏</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="rulesbox" id="rulesbox" hidden>
+        <h3>串串香规则</h3>
+        <p><strong>棋盘</strong>　线还是象棋那套 9 竖 × 5 横，棋子摆在<strong>线的交点</strong>上：
+          9 条竖线 × 5 条横线交出 <strong>45 个交点，全部可以落子</strong>。
+          开局 32 枚棋子铺在内圈那 32 个点上 —— 最上面那条横线和最右边那条竖线开局留空，
+          但这两条线上的 13 个点照样能走上去、也能在上面吃子。</p>
+        <p><strong>开局</strong>　32 枚棋子全部扣着，随机铺在内圈的 32 个点上，双方轮流翻棋。
+          <strong>翻出的第一枚子先不作数</strong>，只记下它是什么颜色；等<strong>第一枚异色子</strong>出现时才算定色
+          —— <em>谁翻出那枚异色的子，谁就执那一方</em>，原来的那种颜色归对方。</p>
+        <p><strong>走法</strong>　翻开之后按象棋走法走，但把限制全放开了：
+          车走直线不限格；马走日、<em>不蹩马腿</em>；炮不吃子时走直线、吃子时中间隔一个子打；
+          相（象）走田字、<em>不塞象眼、能过河</em>；仕（士）斜走一格、<em>不出九宫的限制取消</em>；
+          帅（将）和兵（卒）上下左右各走一格，<em>兵也能后退</em>。</p>
+        <p><strong>吃子</strong>　按走法吃，<strong>不看等级大小</strong> —— 兵照样能吃车。</p>
+        <p><strong>连吃</strong>　这是这一局的灵魂：吃掉一个子之后，只要从新位置还能按走法吃到下一个，
+          就可以接着吃，<em>能拐弯换线</em>，一口气串起来。也可以随时停手 ——
+          点谁就吃到谁为止（点第一个被吃的子＝只吃这一个）。</p>
+        <p><strong>暗子</strong>　扣着的子谁都不能吃，但它照样挡路，也照样能给炮当炮架。</p>
+        <p><strong>胜负</strong>　棋子被吃光、或轮到自己却无棋可走，判负。
+          同一局面重复三次、连续 70 手没有吃子也没有翻棋、双方总步数满 500，都判和。
+          这里<em>没有将军</em>，帅就是个普通棋子，被吃就没了。</p>
+        <p class="fine"><strong>「吃光」为什么可信</strong>：扣着的暗子不能被吃，所以一方能被打到
+          一枚不剩时，他那些暗子必然早就翻完了 —— 盘上如果还留着暗子，那些一定属于胜方。
+          结算时所有暗子会自动亮开，一眼就能核对。</p>
+        <p><strong>难度</strong>　三档的差别只有两处：<em>会不会防着被反吃</em>，
+          以及<em>在几个差不多好的走法里挑哪一个</em>。共同点是——
+          <strong>能吃就一定吃</strong>（除非吃下去会被对方反吃回更大的子，那只有中等和困难会算），
+          场上还有暗子没翻时<strong>不会闲着挪子</strong>，会去翻棋找子用。</p>
+        <p class="fine">简单：见子就吃，不管吃完会不会被反吃；翻棋的位置随便挑，走法也随机。
+          <br>中等：吃子前先算一步「吃完站那儿会不会挨打」，翻棋会挑旁边有自己人的位置。
+          <br>困难：把被反吃的账算得更细，也最不随机。</p>
+      </div>
+
+      <p class="note">
+        <strong>怎么下</strong>：点一枚扣着的棋子就是翻它；点自己的明子会亮出能走的空位（红点）
+        和能吃的落点（红圈）。<strong>圈粗、旁边标着数字的，是沿这条路一直串下去能吃几个</strong>；
+        想提前停手，就点串上中间那一格 —— 那一格自己也有圈（只有一个可吃的就是细圈）。
+        鼠标移到自己的明子上可以直接预览，不用点；
+        嫌晃眼就把「选项」里的<strong>走法提示</strong>取消勾选。
+        电脑只知道你也能看到的东西 —— 已经翻开的子，加上「还没翻开的子只可能是剩下的哪些」，
+        它不会偷看你扣着的子是什么。
+      </p>
+
+      <p class="note">
+        棋子与棋盘美术素材版权归原作者所有（Android 应用《中国象棋》，作者 cnvcs）。
+        棋盘在原素材基础上另行烘焙，规则取自民间玩法「串串香」（玩家口述整理）。
+        本站为非商业的个人博客，此处仅作学习与怀旧展示之用；如权利人认为不妥，请联系本站即刻移除。
+      </p>
+    </div>
+  </div>
+</div>
+
+<!-- 沉浸模式的退出按钮：只在 html.immersive 时显示，固定在左上角 -->
+<button type="button" id="exitImm" aria-label="退出沉浸模式" title="退出沉浸模式（Esc）">✕ 退出</button>
+
+<audio id="snd-select"  src="audio/select.wav"  preload="auto"></audio>
+<audio id="snd-move"    src="audio/move.wav"    preload="auto"></audio>
+<audio id="snd-capture" src="audio/capture.wav" preload="auto"></audio>
+<audio id="snd-check"   src="audio/check.wav"   preload="auto"></audio>
+<audio id="snd-win"     src="audio/win.wav"     preload="auto"></audio>
+<audio id="snd-lose"    src="audio/lose.wav"    preload="auto"></audio>
+
+<script src="js/glyphs.js"></script>
+<script src="js/ink-core.js"></script>
+<script src="js/ccx-core.js"></script>
+<script src="js/ccx-ui.js"></script>
+</body>
+</html>

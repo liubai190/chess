@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>四界大战 · 四人象棋</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="css/style.css">
+<script>/* 沉浸模式刷新后接着沉浸：提前打 class，免得先闪一帧页头与面板 */
+try { if (localStorage.getItem('graywood.chess4.imm') === '1')
+        document.documentElement.className += ' immersive'; } catch (e) {}
+</script>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="head">
+    <span class="topnav">
+      <a href="../">← 象棋</a>
+      <a href="https://liubai190.github.io/">灰木</a>
+    </span>
+    <h1>四界大战</h1>
+    <p class="sub">四方混战 · 逆时针行棋 · 1~4 人同机 · 哪几方交给电脑，自己勾</p>
+  </header>
+
+  <div class="game">
+    <div class="board-box" id="boardBox">
+      <canvas id="board"></canvas>
+    </div>
+
+    <div class="panel">
+      <div class="status" id="status">轮到你走</div>
+
+      <div class="sides" id="sides"></div>
+
+      <div class="row">
+        <div class="field">
+          <div class="label">电脑方</div>
+          <div class="picks" id="aiPick">
+            <label class="pick"><input type="checkbox" data-side="0"><span class="dot d0"></span><i class="pn">红</i></label>
+            <label class="pick"><input type="checkbox" data-side="3" checked><span class="dot d3"></span><i class="pn">蓝</i></label>
+            <label class="pick"><input type="checkbox" data-side="1" checked><span class="dot d1"></span><i class="pn">黑</i></label>
+            <label class="pick"><input type="checkbox" data-side="2" checked><span class="dot d2"></span><i class="pn">青</i></label>
+          </div>
+        </div>
+
+        <div class="field" id="levelField">
+          <div class="label">难度</div>
+          <div class="seg" id="levels">
+            <button type="button" data-level="1">简单</button>
+            <button type="button" data-level="2" class="on">中等</button>
+            <button type="button" data-level="3">困难</button>
+          </div>
+        </div>
+
+        <div class="field" id="delayField">
+          <div class="label">电脑间隔（秒）</div>
+          <div class="seg narrow" id="delay">
+            <button type="button" data-delay="2">2</button>
+            <button type="button" data-delay="3" class="on">3</button>
+            <button type="button" data-delay="5">5</button>
+            <button type="button" data-delay="7">7</button>
+            <button type="button" data-delay="10">10</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="label">操作</div>
+          <div class="btns">
+            <button type="button" id="undo">悔棋</button>
+            <button type="button" id="restart">重新开始</button>
+            <button type="button" id="rotate" title="把棋盘顺时针转 90 度，点四次转回原位">旋转</button>
+            <button type="button" id="immersive" title="只留棋盘，Esc 或左上角按钮退出">沉浸</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="label">选项</div>
+          <div class="toggles">
+            <label class="toggle"><input type="checkbox" id="dots"> 走法提示</label>
+            <label class="toggle"><input type="checkbox" id="sound" checked> 音效</label>
+          </div>
+        </div>
+
+        <div class="field">
+          <div class="label">进程</div>
+          <div class="meta" id="meta">第 0 手</div>
+        </div>
+      </div>
+
+      <div class="scheme">
+        <div class="scheme-head">
+          <span class="label">配色</span>
+          <span class="scheme-hint">红、黑固定；左家、右家可自选。色块后的小字 = 字墨对自家圆盘的对比度，划掉 = 与另一侧太近</span>
+        </div>
+        <div class="presets" id="schemePresets"></div>
+        <div class="palrow">
+          <span class="pal-tag">左家 <b id="curL">青</b></span>
+          <div class="palgrid" id="palL"></div>
+        </div>
+        <div class="palrow">
+          <span class="pal-tag">右家 <b id="curR">紫红</b></span>
+          <div class="palgrid" id="palR"></div>
+        </div>
+      </div>
+
+      <p class="note">
+        <strong>规则</strong>：与中国象棋同。红方在下、黑方在上，另两家分居左右两侧
+        （具体颜色见上方状态条，可在「配色」里换），
+        按 <span class="s-red">红</span> → <span class="s-r" data-side="3">右家</span> →
+        <span class="s-black">黑</span> → <span class="s-l" data-side="2">左家</span> 逆时针轮流走子。
+        另加一条：<strong>除将帅之外，没走动过的棋子都不能被吃</strong>——被别人吃过、或者自己走出去又退回来，
+        都算「走动过」。被将死（或困毙）的一方出局，残子从盘上撤掉，最后存活的一家获胜。
+        勾上「走法提示」可以看到选中棋子的可走点；被上面那条规则挡下的目标会画成虚线圈加斜杠。
+        「电脑方」勾上谁、谁就交给电脑 —— 默认勾了蓝黑青三方，只有红方归你。
+        想两个人一台电脑玩就再摘掉一个勾，三个人摘两个，四个人一台电脑玩就把四个勾全去掉。
+        最多勾三方，至少留一方给人（四方全交给电脑就没人按鼠标了）。
+        摘掉勾的那一方由真人操作，轮到时状态栏会喊「轮到某某方走」。
+        改这几项<strong>立刻生效，不用重开棋局</strong>。
+        「难度」决定电脑算多深；「电脑间隔」控制每一家电脑出手前等多久（2/3/5/7/10 秒），
+        嫌它下得太快就往右调。这两项在有电脑时才用得上，一方电脑都没有时会变灰。
+      </p>
+
+      <p class="note">
+        对弈引擎为本站<strong>自写的偏执搜索（paranoid alpha-beta）</strong>，
+        着法生成已用「朴素生成器」做过逐格差分校验，不含任何第三方代码。
+        <span class="credit">
+          棋子与棋盘美术素材版权归原作者所有（Android 应用《中国象棋》，作者 cnvcs）。
+          本页在原素材基础上，按示意图《象棋全图》补出了青、蓝两方字形并把棋盘扩充为四方。
+          本站为非商业的个人博客，此处仅作学习与怀旧展示之用；如权利人认为不妥，请联系本站即刻移除。
+        </span>
+      </p>
+    </div>
+  </div>
+</div>
+
+<!-- 沉浸模式的退出按钮：只在 html.immersive 时显示，固定在左上角 -->
+<button type="button" id="exitImm" aria-label="退出沉浸模式" title="退出沉浸模式（Esc）">✕ 退出</button>
+
+<audio id="snd-select"  src="audio/select.wav"  preload="auto"></audio>
+<audio id="snd-move"    src="audio/move.wav"    preload="auto"></audio>
+<audio id="snd-capture" src="audio/capture.wav" preload="auto"></audio>
+<audio id="snd-check"   src="audio/check.wav"   preload="auto"></audio>
+<audio id="snd-win"     src="audio/win.wav"     preload="auto"></audio>
+<audio id="snd-lose"    src="audio/lose.wav"    preload="auto"></audio>
+
+<script src="js/chess4-core.js"></script>
+<script src="js/chess4-tint.js"></script>
+<script src="js/chess4-ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,409 @@
+/* 中国象棋 · 页面样式
+   视觉对齐 cnvcs《中国象棋》默认皮肤：深色木纹底 + 浅木棋盘 + 金珠外框 */
+
+:root {
+  --cream: #f3e7d3;
+  --cream2: #d8c7ab;
+  --mute: #a8937a;
+  --gold: #e0b354;
+  --gold-d: #b98a24;
+  --wood-edge: rgba(24, 14, 6, .55);
+  --card: rgba(28, 17, 8, .42);
+  --hair: rgba(224, 179, 84, .30);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: #2b1a0d;
+  color: var(--cream);
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei",
+               "PingFang SC", "Hiragino Sans GB", sans-serif;
+  font-size: 15px;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+  background-image: url("../img/wood.jpg");
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+
+/* 木纹上压一层暗罩，保证文字对比度 */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(120% 80% at 50% 40%, rgba(0,0,0,.18), rgba(0,0,0,.52));
+  pointer-events: none;
+  z-index: 0;
+}
+
+.wrap {
+  position: relative;
+  z-index: 1;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 26px 24px 54px;
+}
+
+/* ---------- 页头 ---------- */
+.head { position: relative; margin-bottom: 20px; }
+/* 页头右上角：回总览 / 回博客。原来只有一个「← 灰木」，
+   2026-10-10 起了 /chess/ 导航页之后改成两个并排 */
+.topnav {
+  position: absolute;
+  top: 4px; right: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  font-size: 13px;
+}
+.topnav a {
+  color: var(--cream2);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color .15s, border-color .15s;
+}
+.topnav a:hover { color: var(--cream); border-bottom-color: var(--hair); }
+
+.head h1 {
+  margin: 0;
+  font-size: 25px;
+  font-weight: 600;
+  letter-spacing: .10em;
+  color: var(--cream);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .55);
+  font-family: "Songti SC", "STSong", "SimSun", "Noto Serif SC", serif;
+}
+.head .sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--mute);
+  letter-spacing: .04em;
+}
+
+/* ---------- 布局：棋盘居中，面板在下（与 /chess4/ /ChessChess/ /DarkChess/ 一致） ---------- */
+.game { display: block; }
+
+.board-box {
+  position: relative;
+  line-height: 0;
+  margin: 0 auto;
+  width: fit-content;
+}
+/* 手机上手指落在棋盘上：别选中文字、别弹长按菜单、别把连点当双击缩放。
+   touch-action 只挡双击，双指捏合缩放仍然可用。 */
+#board {
+  display: block;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+}
+
+/* ---------- 下方面板 ---------- */
+.panel { margin-top: 18px; }
+
+.status {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--cream);
+  padding: 9px 12px;
+  border: 1px solid var(--hair);
+  border-radius: 4px;
+  background: var(--card);
+  margin-bottom: 16px;
+  min-height: 40px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .5);
+}
+.status.busy { color: var(--gold); }
+.status.busy::after {
+  content: "…";
+  display: inline-block;
+  animation: pulse 1.1s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: .2; }
+  50%      { opacity: 1; }
+}
+.status.over {
+  color: #ffe7a8;
+  border-color: rgba(224, 179, 84, .65);
+  background: rgba(70, 24, 14, .55);
+}
+
+.field { margin-bottom: 18px; }
+.field .label {
+  font-size: 12px;
+  color: var(--mute);
+  letter-spacing: .14em;
+  margin-bottom: 8px;
+}
+
+/* 横向铺开的五组控件 */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 34px;
+  align-items: flex-start;
+}
+.row .field { flex: 0 0 auto; margin: 0; }
+.row .field .label {
+  font-size: 12px;
+  color: var(--mute);
+  letter-spacing: .14em;
+  margin-bottom: 7px;
+}
+
+/* 双人档下「难度」不起作用：整块压暗并停掉点击，别让人以为能调 */
+.field.dim { opacity: .40; }
+.field.dim .seg button { pointer-events: none; cursor: default; }
+
+.seg { display: flex; border: 1px solid var(--hair); border-radius: 4px; overflow: hidden; }
+.seg button {
+  padding: 7px 18px;
+  font-size: 13.5px;
+  font-family: inherit;
+  color: var(--cream2);
+  background: rgba(28, 17, 8, .38);
+  border: 0;
+  border-left: 1px solid var(--hair);
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.seg button:first-child { border-left: 0; }
+.seg button:hover { background: rgba(60, 38, 16, .55); color: var(--cream); }
+.seg button.on {
+  background: linear-gradient(#f0c463, #c8921f);
+  color: #3a2408;
+  font-weight: 600;
+  text-shadow: none;
+}
+
+.btns { display: flex; gap: 10px; }
+.btns button {
+  padding: 8px 20px;
+  font-size: 13.5px;
+  font-family: inherit;
+  color: var(--cream2);
+  background: rgba(28, 17, 8, .38);
+  border: 1px solid var(--hair);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.btns button:hover { border-color: rgba(224, 179, 84, .60); color: var(--cream); background: rgba(60, 38, 16, .55); }
+.btns button:disabled {
+  color: #8d7a63;
+  cursor: default;
+  background: rgba(28, 17, 8, .30);
+  border-color: rgba(224, 179, 84, .20);
+}
+
+.toggles { display: flex; gap: 18px; }
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  color: var(--cream2);
+  cursor: pointer;
+  user-select: none;
+}
+.toggle input { accent-color: var(--gold-d); width: 15px; height: 15px; }
+.toggle:hover { color: var(--cream); }
+
+.meta { font-size: 13.5px; color: var(--mute); padding-top: 5px; }
+
+.note {
+  font-size: 12px;
+  line-height: 1.85;
+  color: var(--mute);
+  border-top: 1px solid rgba(224, 179, 84, .22);
+  padding-top: 14px;
+  margin: 18px 0 0;
+}
+.note strong { color: var(--cream2); font-weight: 600; }
+.note .credit { display: block; margin-top: 8px; color: #9b8468; }
+
+/* ================= 移动端（2026-11-09） =================
+   这页原来没有 <meta viewport>，手机按 980 的布局视口排版再整页缩到屏宽：
+   正文 15px 落到屏幕上只剩约 6px，Chrome 还会做「文字自动放大」，字号忽大忽小。
+   现在按设备宽度排版。棋盘由 chess-ui.js 的 fitCanvas() 按 .wrap 内容宽度等比缩放，
+   所以这里只处理文字与控件，**不给 canvas 加任何宽度约束**（会破坏点击换算）。 */
+@media (max-width: 640px) {
+  .wrap { padding: 12px 14px 36px; }
+
+  .head { padding-top: 26px; margin-bottom: 16px; }
+  .topnav { top: 0; left: 0; right: auto; gap: 18px; }
+  .topnav a { padding: 3px 0; }
+  .head h1 { font-size: 23px; letter-spacing: .06em; }
+  .head .sub { font-size: 12.5px; line-height: 1.7; }
+
+  .panel { margin-top: 14px; }
+  .status { font-size: 15px; min-height: 42px; padding: 10px 12px; margin-bottom: 14px; }
+
+  .row { gap: 12px 18px; }
+  .row .field .label { font-size: 12px; margin-bottom: 6px; }
+  .seg button { padding: 10px 15px; font-size: 14px; min-height: 42px; }
+  .btns button { padding: 10px 18px; font-size: 14px; min-height: 42px; }
+  .toggle { font-size: 14px; }
+  .toggle input { width: 17px; height: 17px; }
+  .meta { font-size: 13px; }
+
+  .note { font-size: 13px; line-height: 1.8; }
+}
+
+/* 小屏再收一档（iPhone SE 那档 320） */
+@media (max-width: 360px) {
+  .wrap { padding: 10px 12px 32px; }
+  .head h1 { font-size: 21px; }
+  .head .sub { font-size: 12px; }
+  .seg button { padding: 9px 11px; font-size: 13.5px; }
+  .btns button { padding: 9px 14px; font-size: 13.5px; }
+  .note { font-size: 12.5px; }
+}
+
+/* 触屏设备（宽度超过 640 的 iPad、手机横屏也走这里）：
+   640 那条断点管的是文字与留白，这里只管「手指点得到」。 */
+@media (hover: none) and (pointer: coarse) {
+  /* 手机横屏 / 平板会比 640 宽，走不到上面那条断点，字号得在这儿再兜一次底 */
+  .note { font-size: 13px; line-height: 1.8; }
+  .rulesbox { font-size: 14px; line-height: 1.85; }
+  .sides { font-size: 13px; }
+  .seg button, .btns button { min-height: 42px; }
+  .pick, .toggle { min-height: 34px; }
+  /* 触屏没有真正的 hover，点完会「粘住」变色 —— 换成按下才给反馈 */
+  .seg button:hover, .btns button:hover { background: rgba(28, 17, 8, .38); color: var(--cream2); }
+  .seg button.on:hover { background: linear-gradient(#f0c463, #c8921f); color: #3a2408; }
+  .seg button:active, .btns button:active { background: rgba(60, 38, 16, .55); }
+}
+
+
+/* ---------- 沉浸模式：只留棋盘（2026-11-09） ----------
+   class 挂在 <html> 上，由 head 里一小段脚本提前恢复，刷新时不会先闪一帧面板。
+   页头、面板、说明全部不显示；wrap 撑满视口把棋盘居中；退出按钮在 body 下、
+   position:fixed，所以不受 wrap 的 flex 布局影响。
+   沉浸时的可用高度按整屏算，见各 *-ui.js 的 fitCanvas / immOn()。 */
+html.immersive, html.immersive body { overflow: hidden; }
+html.immersive .head,
+html.immersive .panel { display: none; }
+html.immersive .wrap {
+  max-width: none;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  padding: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+html.immersive .board-box { margin: 0; }
+
+#exitImm {
+  display: none;
+  position: fixed;
+  left: 12px;
+  left: max(12px, env(safe-area-inset-left));
+  top: 12px;
+  top: max(12px, env(safe-area-inset-top));
+  z-index: 9;
+  align-items: center;
+  min-height: 34px;
+  padding: 5px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: .06em;
+  color: rgba(243, 231, 211, .88);
+  background: rgba(20, 12, 6, .55);
+  border: 1px solid rgba(224, 179, 84, .34);
+  border-radius: 999px;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  transition: color .15s, background .15s, border-color .15s, opacity .15s;
+}
+html.immersive #exitImm { display: flex; }
+/* 沉浸时它是唯一可能挡视线的东西：静止半透明，指上去才亮 */
+@media (hover: hover) {
+  #exitImm { opacity: .62; }
+  #exitImm:hover, #exitImm:focus-visible {
+    opacity: 1;
+    color: #fff;
+    background: rgba(60, 38, 16, .88);
+    border-color: rgba(224, 179, 84, .72);
+    outline: none;
+  }
+}
+/* 触屏没有 hover：常态就看清，按下给反馈；手机上放大到 42px 好点 */
+@media (hover: none) {
+  #exitImm { opacity: .82; min-height: 42px; padding: 8px 16px; }
+  #exitImm:active { opacity: 1; background: rgba(60, 38, 16, .88); }
+}
+
+/* 选项行里的「墨水屏」入口：本页原本没有 .link 样式，补一条（样式对齐翻棋/串串香） */
+.link {
+  padding: 5px 14px;
+  font-size: 13.5px;
+  font-family: inherit;
+  color: var(--cream2);
+  background: rgba(28, 17, 8, .38);
+  border: 1px solid var(--hair);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.link:hover { border-color: rgba(224, 179, 84, .60); color: var(--cream); background: rgba(60, 38, 16, .55); }
+
+/* ---------- 墨水屏模式（1 位色，自用） ----------
+   进这个模式就不是木纹皮肤了，是白纸黑线：木纹底图、暗罩、渐变、阴影、过渡
+   全部关掉 —— 墨水屏刷不动，动画和半透明会糊成一片还会留残影。
+   棋子与棋盘由 js/ink-core.js 在 canvas 里重绘，这里只管页面外壳。 */
+html.ink, html.ink body { background: #fff; color: #000; background-color: #fff; }
+html.ink body::before { display: none; }
+
+html.ink .head h1,
+html.ink .head .sub,
+html.ink .head .topnav a,
+html.ink .panel,
+html.ink .row .field .label,
+html.ink .meta,
+html.ink .note,
+html.ink .rulesbox,
+html.ink .rulesbox h3 { color: #000; }
+
+html.ink .status {
+  color: #000; background: #fff; border-color: #000;
+}
+html.ink .status.busy,
+html.ink .status.hint,
+html.ink .status.over { color: #000; background: #fff; border-color: #000; }
+html.ink .status.busy::after { animation: none; content: ""; }
+
+html.ink .sides .side,
+html.ink .sides .s-red,
+html.ink .sides .s-black { color: #000; background: #fff; border-color: #000; }
+html.ink .sides .side.now { background: #000; color: #fff; }
+
+html.ink .seg { border-color: #000; }
+html.ink .seg button { color: #000; background: #fff; border-left-color: #000; }
+html.ink .seg button.on { background: #000; color: #fff; }
+
+html.ink .btns button,
+html.ink .link { color: #000 !important; background: #fff !important; border-color: #000 !important; }
+html.ink #exitImm { color: #000 !important; background: #fff !important; border-color: #000 !important; }
+
+html.ink * {
+  text-shadow: none !important;
+  box-shadow: none !important;
+  transition: none !important;
+  animation: none !important;
+  background-image: none !important;
+}

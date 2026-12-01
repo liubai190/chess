@@ -11,7 +11,10 @@
  *      扣着的子不能被吃
  *   2. 象棋走法，但限制全放开：无九宫、象能过河、马不蹩腿、象不塞眼、兵能后退
  *   3. 吃子按走法算，不按等级大小
- *   4. 连吃：吃完可以接着吃，能拐弯，也能中途停手（落点自选）
+ *   4. 连吃：吃完可以接着吃，能拐弯，也能中途停手
+ *      —— 2026-12-01 起改成**一口一跳**：每吃一枚就是独立的一手，
+ *      吃完停在那一格，还能吃就继续亮出下一步可吃点（等这一方决策），
+ *      吃不动或选择停手才换人。不再预选「连吃几个」的整条路径。
  *   5. 暗子只挡路、能当炮架
  *   6. 吃光对方、或轮到自己无棋可走 -> 判负；没有将军这回事
  */
@@ -90,11 +93,29 @@
       hist: [],
       result: null,
       last: null,
+      chain: null,          // 连吃未结束时 = { from: 起始格, sq: 现在停在哪, caps: 已吃掉的子 }
       seen: {}
     };
   }
 
   // ---------------------------------------------------------------- 走法
+  /**
+   * 从 i 出发、**只吃一口**的全部着法
+   *
+   * 2026-12-01 起 UI 只用这个：一口一跳，跳到哪由这一方每步自己定。
+   * 原先的 chainCaptures 会把整条路径一次性算出来，落点上还要标「能连吃几个」，
+   * 那等于替玩家把路线定了 —— 马这种子东跳西跳的搭配太多，标数字反而把思路框死。
+   */
+  function singleBites(g, i) {
+    var p = g.bd[i], out = [], tg, k;
+    if (!p) return out;
+    tg = biteTargets(g, i, p);
+    for (k = 0; k < tg.length; k++) {
+      out.push({ k: 2, f: i, t: tg[k], path: [i, tg[k]], caps: [g.bd[tg[k]]] });
+    }
+    return out;
+  }
+
   // 能走到的空格
   function moveTargets(g, cur, p) {
     var out = [], c0 = colOf(cur), r0 = rowOf(cur), k, c, r, t = p.t, i;
@@ -159,7 +180,13 @@
     return out;
   }
 
-  // 从 from 出发的所有吃子着法（含连吃；每个中间落点都是一步合法着法 —— 所以可以随时停手）
+  /**
+   * 从 from 出发的全部连吃路径（含多步，每个中间落点都是一条着法）
+   *
+   * **2026-12-01 起规则与 UI 都不再使用它** —— 连吃改成一口一跳，走 singleBites。
+   * 留着是为了调试和事后分析（比如「这枚子理论上最长能串几个」），
+   * 别拿它去生成合法着法，否则会绕回「一次吃好几个」的老路上。
+   */
   function chainCaptures(g, from, p) {
     var res = [];
     var path = [from], caps = [];
@@ -199,6 +226,18 @@
     var out = [], i, p, j, to, side;
     if (g.result) return out;
 
+    // 连吃没走完：只剩「这枚子再吃一口」和「停手」两个选项。
+    // 停手是一条正经着法（k=3），不是靠点空白间接表达 —— 这样 AI 也能权衡「吃够了没有」。
+    if (g.chain) {
+      var cp = g.bd[g.chain.sq];
+      if (cp && g.open[g.chain.sq]) {
+        var bl = singleBites(g, g.chain.sq);
+        for (j = 0; j < bl.length; j++) out.push(bl[j]);
+        out.push({ k: 3, f: g.chain.sq, t: g.chain.sq });
+      }
+      return out;
+    }
+
     // 1) 翻暗子
     for (i = 0; i < N; i++) if (g.bd[i] && !g.open[i]) out.push({ k: 0, f: i, t: i });
 
@@ -213,7 +252,7 @@
       var mt = moveTargets(g, i, p);
       for (j = 0; j < mt.length; j++) out.push({ k: 1, f: i, t: mt[j] });
 
-      var cc = chainCaptures(g, i, p);
+      var cc = singleBites(g, i);
       for (j = 0; j < cc.length; j++) out.push(cc[j]);
     }
     return out;
@@ -223,12 +262,20 @@
   function movesFrom(g, i) {
     var p = g.bd[i], side = g.seatColor[g.turn];
     if (!p || !g.open[i] || p.s !== side) return { moves: [], caps: [] };
-    return { moves: moveTargets(g, i, p), caps: chainCaptures(g, i, p) };
+    if (g.chain && g.chain.sq === i) {
+      // 连吃中：这枚子只能继续吃，不能改走空格、也不能换子
+      return { moves: [], caps: singleBites(g, i) };
+    }
+    return { moves: moveTargets(g, i, p), caps: singleBites(g, i) };
   }
 
   // ---------------------------------------------------------------- 落子
+  /* 连吃改成一口一跳之后，applyMove 不再「一次清掉路径上所有子」。
+     k=2 = 吃一口：落子 -> 看还能不能接着吃 -> 能就留在原地等下一口，不能才换人。
+     k=3 = 停手：主动结束这串连吃，换人。 */
   function applyMove(g, mv) {
-    var p;
+    var p, victim, capsArr, start, k;
+
     if (mv.k === 0) {
       g.open[mv.f] = true;
       if (g.seatColor[0] == null) {                  // 还没定色
@@ -243,23 +290,50 @@
       }
       g.quiet = 0;
       g.last = { k: 0, f: mv.f, t: mv.f, piece: g.bd[mv.f], seat: g.turn, caps: [] };
-    } else if (mv.k === 1) {
+      g.turn = 1 - g.turn; g.plies++;
+      return;
+    }
+
+    if (mv.k === 1) {
       g.bd[mv.t] = g.bd[mv.f];
       g.open[mv.t] = true;
       g.bd[mv.f] = null; g.open[mv.f] = false;
       g.quiet++;
       g.last = { k: 1, f: mv.f, t: mv.t, piece: g.bd[mv.t], seat: g.turn, caps: [] };
-    } else {
-      p = g.bd[mv.f];
-      var k;
-      for (k = 1; k < mv.path.length; k++) { g.bd[mv.path[k]] = null; g.open[mv.path[k]] = false; }
-      g.bd[mv.t] = p; g.open[mv.t] = true;
-      g.bd[mv.f] = null; g.open[mv.f] = false;
-      g.quiet = 0;
-      g.last = { k: 2, f: mv.f, t: mv.t, piece: p, seat: g.turn, caps: mv.caps.slice() };
+      g.turn = 1 - g.turn; g.plies++;
+      return;
     }
-    g.turn = 1 - g.turn;
+
+    if (mv.k === 3) {                                 // 停手：这串连吃到此为止
+      g.chain = null;
+      g.turn = 1 - g.turn; g.plies++;
+      return;
+    }
+
+    // k === 2：吃一口
+    p = g.bd[mv.f];
+    victim = g.bd[mv.t];
+    for (k = 1; k < mv.path.length - 1; k++) {        // 单步吃时这个循环不执行，留着兼容旧路径
+      g.bd[mv.path[k]] = null; g.open[mv.path[k]] = false;
+    }
+    g.bd[mv.t] = p; g.open[mv.t] = true;
+    g.bd[mv.f] = null; g.open[mv.f] = false;
+    g.quiet = 0;
+
+    capsArr = (g.chain ? g.chain.caps.slice() : []).concat(victim ? [victim] : []);
+    start = g.chain ? g.chain.from : mv.f;
+    // path 要留在 last 上：中间被吃掉的子分布在好几格，墨水屏靠脏区增量重绘，
+    // 不把这些格子记下来，那些子就永远留在画布上（2026-12-01 用户报的「虚框」）
+    g.last = { k: 2, f: mv.f, t: mv.t, piece: p, seat: g.turn,
+               caps: capsArr, path: mv.path ? mv.path.slice() : [mv.f, mv.t] };
     g.plies++;
+
+    if (biteTargets(g, mv.t, p).length) {
+      g.chain = { from: start, sq: mv.t, caps: capsArr };   // 还能吃，等这一方接着决定
+    } else {
+      g.chain = null;
+      g.turn = 1 - g.turn;
+    }
   }
 
   function doMove(g, mv) {
@@ -276,7 +350,7 @@
     g.bd = st.bd; g.open = st.open; g.seatColor = st.seatColor;
     g.firstColor = st.firstColor;
     g.turn = st.turn; g.plies = st.plies; g.quiet = st.quiet;
-    g.result = st.result; g.last = st.last;
+    g.result = st.result; g.last = st.last; g.chain = st.chain;
     return true;
   }
 
@@ -287,7 +361,8 @@
       seatColor: g.seatColor.slice(),
       firstColor: g.firstColor,
       turn: g.turn, plies: g.plies, quiet: g.quiet,
-      result: g.result, last: g.last
+      result: g.result, last: g.last,
+      chain: g.chain ? { from: g.chain.from, sq: g.chain.sq, caps: g.chain.caps.slice() } : null
     };
   }
 
@@ -308,7 +383,8 @@
     var st = g.seatColor[0] == null
       ? '?' + (g.firstColor == null ? '-' : g.firstColor)
       : String(g.seatColor[0]);
-    return s.join('') + '|' + g.turn + '|' + st;
+    // 连吃进行到哪一格也要进键：同一局面、轮到同一人，但连吃起点不同，后续能吃的完全不一样
+    return s.join('') + '|' + g.turn + '|' + st + (g.chain ? '|C' + g.chain.sq : '');
   }
 
   function checkResult(g) {
@@ -357,7 +433,7 @@
     g.bd = st.bd; g.open = st.open; g.seatColor = st.seatColor;
     g.firstColor = st.firstColor;
     g.turn = st.turn; g.plies = st.plies; g.quiet = st.quiet;
-    g.result = st.result; g.last = st.last;
+    g.result = st.result; g.last = st.last; g.chain = st.chain;
     return r;
   }
 
@@ -447,8 +523,12 @@
     for (i = 0; i < moves.length; i++) {
       mv = moves[i];
       if (mv.k === 2) {
-        // 吃子：吃到手的价值 − 站上去之后被人家反吃的风险
+        // 吃一口：吃到手的价值 − 站上去之后被人家反吃的风险
         sc = capsValue(mv.caps) - riskAfter(g, mv, me) * RISK_W[L] + EAT_BONUS;
+      } else if (mv.k === 3) {
+        // 连吃中途停手：不赚不赔，当「再吃一口」的对照线。
+        // 继续吃那口如果风险大于收益，评分会掉到 0 以下，电脑就会自己停下来。
+        sc = 0;
       } else if (mv.k === 0) {
         // 翻子：恒定正收益（简单档不看位置，所以乱翻）
         sc = FLIP_BONUS + (L > 0 ? flipSpot(g, mv.f, me) : 0);
@@ -482,7 +562,8 @@
     pieceName: pieceName, pieceText: pieceText, val: val,
     createGame: createGame,
     legalMoves: legalMoves, movesFrom: movesFrom,
-    moveTargets: moveTargets, biteTargets: biteTargets, chainCaptures: chainCaptures,
+    moveTargets: moveTargets, biteTargets: biteTargets,
+    chainCaptures: chainCaptures, singleBites: singleBites,
     doMove: doMove, applyMove: applyMove, undo: undo, snapshot: snapshot,
     checkResult: checkResult, aliveCount: aliveCount,
     evaluate: evaluate, capsValue: capsValue, chooseMove: chooseMove,

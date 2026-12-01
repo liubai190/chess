@@ -283,7 +283,13 @@
    */
   function clip(ctx, pts, force) {
     if (!pts) pts = [];
-    if (forceAll || force) { forceAll = false; prevPts = []; return false; }
+    /* 全屏重画之后**要把这一帧的 pts 记下来**。
+       早先这里是 prevPts = []，理由看着也通：「整屏都画了，不用记旧的」。
+       错在反了 —— 正因为整屏画了，画布上才摆满了这一帧的元素（上一步的方框、
+       虚线选中圈…），下一帧只增量重绘时，得靠 prevPts 才知道这些要擦。
+       清空 prevPts 的后果：2026-12-01 串串香连吃，整屏重画后下一口把
+       旧位置的上一步方框留在了画布上（实测 343 个像素清不掉）。 */
+    if (forceAll || force) { forceAll = false; prevPts = pts.slice(); return false; }
     var all = {}, n = 0, i, k;
     for (i = 0; i < prevPts.length; i++) { k = prevPts[i]; if (!all[k]) { all[k] = 1; n++; } }
     for (i = 0; i < pts.length; i++) { k = pts[i]; if (!all[k]) { all[k] = 1; n++; } }

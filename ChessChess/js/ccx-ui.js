@@ -3,8 +3,9 @@
  * 依赖 ccx-core.js
  *
  * 棋盘上棋子摆在**线的交点**上，所以点击按「最近的交点」取，用四舍五入。
- * 连吃的处理：从选中的子出发，把每条吃子路径的**落点**点亮，
- * 点哪个落点就吃到哪儿 —— 落点本身就是「吃到第几个停手」的选择器。
+ * 连吃（2026-12-01 改成「一口一跳」）：选中的子只亮出「下一口能吃到哪几处」，
+ * 跳过去吃掉一格，还能吃就停在原地继续亮圈，由这一方每一步自己决定往哪个方向串。
+ * 3 秒不点下一格 = 这串吃完，换人。不再预选「吃到第几个停手」的整条路径。
  */
 (function () {
   'use strict';
@@ -55,6 +56,7 @@
 
   function cancelAI() {
     if (aiTimer) { window.clearTimeout(aiTimer); aiTimer = 0; }
+    cancelChainTimer();
     gen++;
     busy = false;
   }
@@ -228,7 +230,13 @@
       /* 墨水屏：只框「本帧与上帧涉及的交点」当 clip，其余像素一律不动。
          残影按像素变化算，整屏重写一步就会闪一下；框住两格之后只剩 5% 左右。 */
       var ip = [], qq;
-      if (g.last) { ip.push(g.last.f); if (g.last.t !== g.last.f) ip.push(g.last.t); }
+      if (g.last) {
+        ip.push(g.last.f);
+        if (g.last.t !== g.last.f) ip.push(g.last.t);
+        // 连吃一步会让路径中间几格一起变空。只框起点终点的话，
+        // 中间那几枚被吃掉的子不会被重绘覆盖 —— 墨水屏上就留下半截圆圈和虚框
+        if (g.last.path) for (qq = 0; qq < g.last.path.length; qq++) ip.push(g.last.path[qq]);
+      }
       if (sel >= 0) ip.push(sel);
       if (hintOn) {
         for (qq = 0; qq < moveTo.length; qq++) ip.push(moveTo[qq]);
@@ -275,49 +283,15 @@
     }
 
     // 能吃的落点：圈画在棋子外沿（内侧会压到棋子自带的红边，红子上糊成一片）
-    // 先用米色描一圈底衬，红圈压在上面，红子/黑子/木纹底上都看得清
+    // 先用米色描一圈底衬，红圈压在上面，红子/黑子/木纹底上都看得清。
+    // 2026-12-01 起**不再标「能连吃几个」** —— 一口一跳，每步自己决定往哪吃，
+    // 圈上写个 3、4 等于替玩家把整条路线定死，马这种子反倒被框住了。
     if (hintOn) {
       for (var k in capTo) if (capTo.hasOwnProperty(k)) {
-        var mv = capTo[k];
-        var many = mv.caps.length > 1;
-        if (ink) {
-          INK.hlCap(ctx, X(+k), Y(+k), PIECE);
-          if (many) {
-            // 墨水屏里徽章改成「白底黑圈黑字」，纯 1 位色也读得出连吃几枚
-            var ibx = X(+k), iby = Y(+k) - PIECE * 0.56;
-            ctx.save();
-            ctx.beginPath(); ctx.arc(ibx, iby, 13, 0, Math.PI * 2);
-            ctx.fillStyle = '#fff'; ctx.fill();
-            ctx.lineWidth = 2; ctx.strokeStyle = '#000'; ctx.stroke();
-            ctx.fillStyle = '#000';
-            ctx.font = '500 17px system-ui, "Microsoft YaHei", sans-serif';
-            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillText(String(mv.caps.length), ibx, iby + 0.5);
-            ctx.restore();
-          }
-          continue;
-        }
+        if (ink) { INK.hlCap(ctx, X(+k), Y(+k), PIECE); continue; }
         var rr = PIECE * 0.53;
-        ring(+k, 'rgba(255,249,236,.92)', many ? 9 : 7, rr);
-        ring(+k, many ? 'rgba(198,52,38,.98)' : 'rgba(198,52,38,.85)', many ? 5 : 3, rr);
-        if (many) {
-          // 连吃个数做成小徽章，压在棋子正上方
-          var bx = X(+k), by = Y(+k) - PIECE * 0.56;
-          ctx.save();
-          ctx.beginPath();
-          ctx.arc(bx, by, 13, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(255,249,236,.97)';
-          ctx.fill();
-          ctx.lineWidth = 2.5;
-          ctx.strokeStyle = 'rgba(198,52,38,.98)';
-          ctx.stroke();
-          ctx.fillStyle = 'rgba(170,34,22,1)';
-          ctx.font = '700 18px system-ui, "Microsoft YaHei", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(String(mv.caps.length), bx, by + 0.5);
-          ctx.restore();
-        }
+        ring(+k, 'rgba(255,249,236,.92)', 7, rr);
+        ring(+k, 'rgba(198,52,38,.85)', 3, rr);
       }
     }
 
@@ -369,7 +343,7 @@
       s = resultText();
       elStatus.className = 'status over';
     } else if (busy) {
-      s = '电脑思考中';
+      s = g.chain ? '电脑接着吃' : '电脑思考中';
       elStatus.className = 'status busy';
     } else {
       var col = g.seatColor[g.turn];
@@ -383,21 +357,24 @@
         }
         elStatus.className = 'status hint';
       } else {
-        s = (mode === 'pve' ? (g.turn === 0 ? '轮到你走' : '电脑走棋')
-                            : seatName(g.turn) + '（' + colorName(col) + '）走棋');
-        if (sel >= 0) {
-          var p = g.bd[sel];
-          var nc = 0, k;
-          for (k in capTo) if (capTo.hasOwnProperty(k)) nc++;
-          var canMove = moveTo.length, canEat = nc;
-          s += ' · 选中 ' + CCX.pieceText(p) + '（可走 ' + canMove + ' 处';
-          if (canEat) {
-            var best = 0;
-            for (k in capTo) if (capTo.hasOwnProperty(k)) {
-              if (capTo[k].caps.length > best) best = capTo[k].caps.length;
-            }
-            s += '，可吃 ' + canEat + ' 处' + (best > 1 ? '（最多连吃 ' + best + ' 个）' : '');
-          }
+        var col2 = colorName(col);
+        if (g.chain) {
+          s = mode === 'pve' ? (g.turn === 0 ? '你连吃中' : '电脑连吃中')
+                             : seatName(g.turn) + '（' + col2 + '）连吃中';
+        } else {
+          s = mode === 'pve' ? (g.turn === 0 ? '轮到你走' : '电脑走棋')
+                             : seatName(g.turn) + '（' + col2 + '）走棋';
+        }
+        var nc = 0, k;
+        for (k in capTo) if (capTo.hasOwnProperty(k)) nc++;
+        if (g.chain) {
+          s += ' · 还能接着吃 ' + nc + ' 处';
+          if (mode === 'pve' && g.turn === 0) s += ' · 3 秒不点就停手';
+          else if (mode === 'pvp') s += ' · 3 秒不点就换人';
+        } else if (sel >= 0) {
+          var p2 = g.bd[sel];
+          s += ' · 选中 ' + CCX.pieceText(p2) + '（可走 ' + moveTo.length + ' 处';
+          if (nc) s += '，可吃 ' + nc + ' 处';
           s += '）';
         }
         elStatus.className = 'status';
@@ -427,7 +404,7 @@
       else if (g.last.k === 2) {
         var names = g.last.caps.map(function (x) { return CCX.pieceText(x); });
         lt = who + ' 用 ' + CCX.pieceText(g.last.piece) + ' 吃掉 ' + names.join(' + ') +
-             (names.length > 1 ? '（连吃 ' + names.length + ' 个）' : '');
+             (names.length > 1 ? '（连着吃了 ' + names.length + ' 个）' : '');
       } else lt = who + ' ' + CCX.pieceText(g.last.piece) + ' 挪了一步';
     }
     if (g.result && !g.result.draw) {
@@ -446,13 +423,10 @@
   function computeTargets() {
     moveTo = []; capTo = {};
     if (sel < 0 || !g) return;
-    var r = CCX.movesFrom(g, sel), i, mv, prev;
+    var r = CCX.movesFrom(g, sel), i;
     moveTo = r.moves;
-    for (i = 0; i < r.caps.length; i++) {
-      mv = r.caps[i];
-      prev = capTo[mv.t];
-      if (!prev || CCX.capsValue(mv.caps) > CCX.capsValue(prev.caps)) capTo[mv.t] = mv;
-    }
+    // 现在每条吃掉都是一口，落点上不再有「吃几个」的区别，直接一一对应
+    for (i = 0; i < r.caps.length; i++) capTo[r.caps[i].t] = r.caps[i];
   }
 
   function clearSel() { sel = -1; moveTo = []; capTo = {}; }
@@ -467,6 +441,39 @@
     return true;
   }
 
+  // ------------------------------------------------------------ 连吃计时
+  /* 2026-12-01 白定的停手规则：连吃中途 3 秒不点下一个落点，就算这一方吃完了。
+     不另设「停手」按钮 —— 手上不停就接着吃，一停就换人。 */
+  var CHAIN_WAIT = 3000;
+  var chainTimer = 0;
+
+  function cancelChainTimer() {
+    if (chainTimer) { window.clearTimeout(chainTimer); chainTimer = 0; }
+  }
+
+  function startChainTimer() {
+    cancelChainTimer();
+    if (!g || !g.chain || g.result) return;
+    if (mode === 'pve' && g.turn !== 0) return;      // 电脑自己会接着走，不用计时
+    chainTimer = window.setTimeout(function () {
+      chainTimer = 0;
+      if (!g || !g.chain || g.result) return;
+      stopChain();
+    }, CHAIN_WAIT);
+  }
+
+  /** 结束这串连吃、换人。3 秒超时和「点了别处」都走这里 */
+  function stopChain() {
+    if (!g || !g.chain) return;
+    var sq = g.chain.sq;
+    cancelChainTimer();
+    CCX.doMove(g, { k: 3, f: sq, t: sq });
+    clearSel();
+    draw(); render();
+    if (g.result) { finish(); return; }
+    scheduleAI();
+  }
+
   function play(mv) {
     var all = CCX.legalMoves(g), ok = false, i;
     for (i = 0; i < all.length; i++) if (sameMove(all[i], mv)) { ok = true; break; }
@@ -475,12 +482,20 @@
     CCX.doMove(g, mv);
     clearSel(); hoverSq = -1; hoverMv = null; hoverArr = [];
 
-    if (mv.k === 0) beep('move');
-    else if (mv.k === 2) beep('capture');
+    if (mv.k === 2) beep('capture');
     else beep('move');
+
+    // 连吃没走完：棋子停在刚吃到的这一格，保持选中、亮出下一步可吃点。
+    // 人类方 3 秒不点就自动停手；电脑方交给 scheduleAI 接着走（一口 350ms）。
+    if (g.chain) {
+      sel = g.chain.sq;
+      computeTargets();
+    }
 
     draw(); render();
     if (g.result) { finish(); return; }
+    if (g.chain) startChainTimer();
+    else cancelChainTimer();
     scheduleAI();
   }
 
@@ -494,6 +509,13 @@
     if (!g) return;
     hoverSq = -1; hoverMv = null; hoverArr = [];
     if (!humanCanAct()) { beep('check'); return; }
+
+    // 0) 连吃中：点「下一步可吃点」= 接着吃；点任何别处 = 这串吃到此为止
+    if (g.chain) {
+      if (capTo[i]) { play(capTo[i]); return; }
+      stopChain();
+      return;
+    }
 
     var p = g.bd[i], col = g.seatColor[g.turn];
 
@@ -534,6 +556,8 @@
   function scheduleAI() {
     if (mode !== 'pve' || g.result || g.turn !== 1) return;
     busy = true; render();
+    // 连吃续吃跟面板上的「思考延时」无关：一口 350ms，跳得看得清又不拖沓（白定的）
+    var wait = g.chain ? 350 : Math.max(120, delay * 1000);
     var my = ++gen;
     aiTimer = window.setTimeout(function () {
       if (my !== gen) return;
@@ -543,7 +567,7 @@
       if (!mv) { render(); return; }
       aiTimer = 0;
       play(mv);
-    }, Math.max(120, delay * 1000));
+    }, wait);
   }
 
   function finish() {
@@ -630,11 +654,12 @@
     elUndo.addEventListener('click', function () {
       if (!g || !g.hist.length) return;
       cancelAI();
-      CCX.undo(g);
-      if (mode === 'pve' && g.hist.length && g.turn !== 0) CCX.undo(g);
+      CCX.undo(g);           // 一口就是一手，悔一次退一口（2026-12-01 白定的粒度）
       INK.dirtyAll();        // 悔棋会一次改回好几个格子
       clearSel(); over = false;
+      if (g.chain) { sel = g.chain.sq; computeTargets(); }   // 退回连吃中途，继续亮可吃点
       draw(); render();
+      if (g.chain) startChainTimer();
       scheduleAI();
     });
 
